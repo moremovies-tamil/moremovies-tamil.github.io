@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mumbai Underworld</title>
+<style>body{font:16px/1.5 system-ui,sans-serif;margin:0;background:#f6f7f9;color:#1d2330}
+.box{max-width:480px;margin:40px auto;background:#fff;border:1px solid #e4e7ec;border-radius:14px;padding:20px}
+input,button{font:inherit;font-size:16px;padding:10px;border:1px solid #e4e7ec;border-radius:9px;width:100%;margin-top:8px}
+button{background:#2f5bd3;color:#fff;border-color:#2f5bd3}.e{color:#b42318}</style></head>
+<body><div class="box" id="b">Loading Mumbai Underworld…</div>
+<script>
+/* Public loader: holds no data and no key. It loads the real app from the private repository
+   with the key saved on this device, so the app is always the latest version.
+   Keep a copy of this file on your PC or phone and open it in a browser. */
+(async () => {
+  const cfg = JSON.parse(localStorage.getItem("muw_cfg") || "{}");
+  const repo = cfg.repo || "moremovies-tamil/Mumbai-underworld-documentary", branch = cfg.branch || "main";
+  const ask = err => {
+    document.getElementById("b").innerHTML = `<b>Mumbai Underworld</b><p>Paste your GitHub key once. It stays on this device only.
+      It needs <b>Contents: Read and write</b> on the Mumbai-underworld-documentary repository
+      (<a href="https://github.com/settings/personal-access-tokens/new" target="_blank">make one here</a>).</p>
+      ${err ? `<p class="e">${err}</p>` : ""}<input id="t" type="password" placeholder="github_pat_..."><button id="s">Open</button>`;
+    document.getElementById("s").onclick = () => { cfg.token = document.getElementById("t").value.trim(); localStorage.setItem("muw_cfg", JSON.stringify(cfg)); location.reload(); };
+  };
+  if (!cfg.token) return ask();
+  try {
+    const r = await fetch(`https://api.github.com/repos/${repo}/contents/app/index.html?ref=${encodeURIComponent(branch)}`,
+      { headers: { Authorization: `Bearer ${cfg.token}`, Accept: "application/vnd.github.raw", "X-GitHub-Api-Version": "2022-11-28" } });
+    if (!r.ok) {
+      let why = ""; try { why = (await r.json()).message || ""; } catch {}
+      throw new Error(r.status === 401 ? "The key was refused. Paste a new one."
+        : (r.status === 403 || r.status === 404) ? `This key is not allowed to read the Mumbai-underworld-documentary repository (${r.status}${why ? ": " + why : ""}).
+           On GitHub open Settings > Developer settings > Fine-grained tokens, edit the key, add <b>Mumbai-underworld-documentary</b>
+           under Repository access, set <b>Contents: Read and write</b>, save, then paste the key here again.`
+        : "Could not load the app (" + r.status + (why ? ": " + why : "") + ").");
+    }
+    const html = await r.text();
+    document.open(); document.write(html); document.close();
+  } catch (e) { ask(e.message); }
+})();
+</script></body></html>
