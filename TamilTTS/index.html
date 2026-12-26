@@ -1,162 +1,48 @@
 <!doctype html>
-<html lang="en">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex">
-<title>Tamil voice speed test</title>
-<link rel="icon" href="data:,">
-<style>
-  :root { color-scheme: light dark; --line: light-dark(#d5d9dd, #3b4147); --soft: light-dark(#59636e, #a3adb8); --accent: light-dark(#0b6b57, #5cc7ae); --on: light-dark(#fff, #08241e); --panel: light-dark(#f4f6f7, #1d2125); }
-  * { box-sizing: border-box; }
-  body { margin: 0 auto; max-width: 40rem; padding: 1.25rem 1rem 3rem; font: 1rem/1.5 system-ui, sans-serif; background: light-dark(#fff, #14171a); color: light-dark(#1b1f23, #e8ebee); }
-  p { overflow-wrap: anywhere; }
-  h1 { font-size: 1.35rem; margin: 0 0 .25rem; }
-  h2 { font-size: 1.05rem; margin: 0 0 .25rem; }
-  p { margin: 0 0 1rem; }
-  .soft { color: var(--soft); }
-  #text { font-size: 1.15rem; line-height: 1.8; padding: 1rem; background: var(--panel); border-radius: .5rem; }
-  button, .button { display: block; width: 100%; min-height: 3rem; padding: .7rem 1rem; font: inherit; font-weight: 600; text-align: center; text-decoration: none; border: 1px solid var(--accent); border-radius: .5rem; background: var(--accent); color: var(--on); cursor: pointer; }
-  button:disabled { opacity: .55; cursor: default; }
-  .second { background: none; color: var(--accent); }
-  fieldset { border: 0; margin: 0 0 1rem; padding: 0; }
-  legend { font-weight: 600; padding: 0; }
-  label { display: flex; align-items: center; gap: .6rem; min-height: 2.75rem; }
-  input { width: 1.2rem; height: 1.2rem; accent-color: var(--accent); }
-  progress { width: 100%; height: .6rem; accent-color: var(--accent); }
-  section { border-top: 1px solid var(--line); padding: 1rem 0; }
-  dl { display: grid; grid-template-columns: 1fr auto; gap: .25rem 1rem; margin: .5rem 0 1rem; }
-  dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
-  audio { width: 100%; margin-bottom: .75rem; }
-  footer { font-size: .85rem; }
-  footer a { color: inherit; }
-</style>
-<h1>Tamil voice speed test</h1>
-<p class="soft">The speech is made on this device. Nothing you do here is sent anywhere.</p>
-<p id="text" lang="ta"></p>
-<fieldset>
-  <legend>Voice</legend>
-  <label><input type="radio" name="voice" value="siddhant" checked> Siddhant (Paradee), lighter</label>
-  <label><input type="radio" name="voice" value="kokoro"> Kokoro male, heavier</label>
-</fieldset>
-<button id="start">Start test</button>
-<p class="soft" id="hint" style="margin-top:.5rem"></p>
-<div id="now" role="status" hidden><span></span><progress></progress></div>
-<main id="results"></main>
-<button id="copy" class="second" hidden>Copy results</button>
-<footer class="soft" style="margin-top:2rem">Voices: <a href="https://huggingface.co/sivasub987/paradee-tamil-tts">Paradee Tamil</a> by Sivasubramanian Ramanathan (Apache 2.0), with Siddhant based on Maya 2 by Maya Research, and <a href="https://huggingface.co/ragunath-ravi/Kokoro-82M-Tamil">Kokoro-82M-Tamil</a> by ragunath-ravi (Apache 2.0), converted to run in a browser. Trained on <a href="https://huggingface.co/datasets/ai4bharat/Rasa">Rasa</a> by AI4Bharat (CC BY 4.0). Runs with <a href="https://onnxruntime.ai">ONNX Runtime</a> (MIT).</footer>
-<script type="module">
-const $ = s => document.querySelector(s), RATE = 24000, GAP = 0.25;
-// Siddhant cannot start on the graphics chip in this version of ONNX Runtime, and is light enough not to need it.
-const ENGINES = { siddhant: [["wasm", "Processor"]], kokoro: [["webgpu", "Graphics chip"], ["wasm", "Processor"]] };
-const report = [];
-
-// Several processor cores need the two headers that sw.js adds, and those apply after one reload.
-if (!crossOriginIsolated && "serviceWorker" in navigator && isSecureContext) {
-  try {
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+<title>Tamil Reader</title><link rel="icon" href="data:,">
+<style>:root{color-scheme:light dark}body{font:16px/1.5 system-ui,sans-serif;margin:0;background:light-dark(#f3f6f4,#14181a);color:light-dark(#1d2320,#e6ebe8)}
+.box{max-width:480px;margin:32px auto;padding:20px}h1{font-size:24px;margin:0 0 8px}
+input,button{font:inherit;min-height:46px;padding:0 12px;border:1px solid light-dark(#b5beb9,#4a534e);border-radius:8px;width:100%;margin-top:8px;box-sizing:border-box}
+button{background:light-dark(#0b6b4f,#6fd0ae);color:light-dark(#fff,#07231a);border:0;font-weight:600}.e{color:light-dark(#b42318,#ff9c92)}footer{font-size:13px;margin-top:40px;color:light-dark(#5c6661,#9faaa4)}a{color:inherit}</style></head>
+<body><div class="box"><h1>Tamil Reader</h1><div id="b" role="status">Loading...</div>
+<footer>The voice files beside this page are open source: <a href="https://huggingface.co/sivasub987/paradee-tamil-tts">Paradee Tamil</a> by Sivasubramanian Ramanathan (Apache 2.0), trained on <a href="https://huggingface.co/datasets/ai4bharat/Rasa">Rasa</a> by AI4Bharat (CC BY 4.0) and Maya 2 by Maya Research; <a href="https://github.com/echogarden-project/espeak-ng">eSpeak NG</a> (GPL 3.0, <a href="espeak/COPYING">license</a>); <a href="https://onnxruntime.ai">ONNX Runtime</a> (MIT); <a href="https://pyodide.org">Pyodide</a> and <a href="https://mediabunny.dev">Mediabunny</a> (MPL 2.0).</footer></div>
+<script>
+/* Public opener: holds no document and no key. It loads the reader from the private project with the key saved on this phone. */
+(async () => {
+  const REPO = "moremovies-tamil/tamil-reader", KEY = "tamil_reader_key", box = document.getElementById("b");
+  // The voice may use several processor cores only after sw.js adds two headers, and those apply after one reload.
+  if (!crossOriginIsolated && navigator.serviceWorker) try {
     await navigator.serviceWorker.register("sw.js");
     await navigator.serviceWorker.ready;
-    if (!sessionStorage.reloaded) { sessionStorage.reloaded = 1; location.reload(); }
+    if (!sessionStorage.tamil_reloaded) { sessionStorage.tamil_reloaded = 1; location.reload(); return; }
   } catch {}
-}
-const cores = navigator.hardwareConcurrency || 4;
-const threads = crossOriginIsolated ? Math.min(4, cores) : 1;
-
-const text = await (await fetch("model/text2.json")).json();
-$("#text").textContent = text.map(t => t.text).join(" ");
-
-function wav(pieces) {
-  const gap = RATE * GAP, n = pieces.reduce((s, p) => s + p.audio.length + gap, 0);
-  const v = new DataView(new ArrayBuffer(44 + n * 2)), str = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt()));
-  str(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); str(8, "WAVEfmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
-  v.setUint32(24, RATE, true); v.setUint32(28, RATE * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, "data"); v.setUint32(40, n * 2, true);
-  let o = 44;
-  for (const p of pieces) { for (const x of p.audio) { v.setInt16(o, Math.max(-1, Math.min(1, x)) * 32767, true); o += 2; } o += gap * 2; }
-  return new Blob([v], { type: "audio/wav" });
-}
-
-/** Seconds of silence if each sentence were played as soon as it is ready. */
-function pauses(pieces) {
-  let ready = 0, playing = null, silent = 0;
-  for (const p of pieces) {
-    ready += p.took;
-    if (playing === null) playing = ready;
-    else if (ready > playing) { silent += ready - playing; playing = ready; }
-    playing += p.audio.length / RATE + GAP;
-  }
-  return silent;
-}
-
-const show = (label, part) => {
-  $("#now").hidden = false;
-  $("#now span").textContent = label;
-  part === undefined ? $("#now progress").removeAttribute("value") : $("#now progress").value = part;
-};
-
-const run = (voice, engine, name) => new Promise(resolve => {
-  const w = new Worker("worker.js?v=2", { type: "module" }), pieces = [];
-  const end = r => { w.terminate(); resolve({ engine, name, pieces, ...r }); };
-  show(`${name}: getting ready`);
-  w.onerror = e => end({ error: e.message || "it could not start" });
-  w.onmessage = ({ data }) => {
-    if (data.kind === "download") show(`Downloading the voice: ${Math.round(data.part * 100)}%`, data.part);
-    if (data.kind === "status") show(`${name}: ${data.text}`);
-    if (data.kind === "piece") pieces.push(data);
-    if (data.kind === "error") end({ error: data.text });
-    if (data.kind === "done") end(data);
+  const ask = why => {
+    box.innerHTML = `<p>Paste your GitHub key once. It stays on this phone only.</p><p class="e" role="alert"></p>
+      <input id="t" type="password" placeholder="github_pat_..." aria-label="GitHub key" autocomplete="off"><button id="s">Open</button>`;
+    box.querySelector(".e").textContent = why || "";
+    const go = () => { const t = document.getElementById("t").value.trim(); if (t) { localStorage.setItem(KEY, t); load(); } };
+    document.getElementById("s").onclick = go;
+    document.getElementById("t").onkeydown = e => { if (e.key === "Enter") go(); };
   };
-  w.postMessage({ voice, engine, threads });
-});
-
-function result(voice, r) {
-  const box = document.createElement("section"), add = (tag, content, cls) => { const e = document.createElement(tag); e.textContent = content; if (cls) e.className = cls; box.append(e); return e; };
-  add("h2", r.name);
-  if (r.error) {
-    add("p", `This did not work here: ${r.error}`);
-    report.push(`${r.name}: failed, ${r.error}`);
-    $("#results").append(box);
-    return;
-  }
-  const speech = r.pieces.reduce((s, p) => s + p.audio.length / RATE, 0), took = r.pieces.reduce((s, p) => s + p.took, 0);
-  const speed = speech / took, silent = pauses(r.pieces);
-  add("p", speed >= 1.3 && silent < 0.05 ? `Fast enough to read aloud live, up to about ${Math.min(4, Math.floor(speed * 0.8 * 10) / 10).toFixed(1)}× reading speed.`
-    : speed >= 1 ? "Only just keeps up, so live reading may pause." : "Slower than it plays, so live reading would pause. Saving still works.");
-  const rows = [["Speed compared with playing", `${speed.toFixed(1)}×`], ["Wait for the first sentence", `${r.pieces[0].took.toFixed(1)} s`],
-    [`Time to make ${speech.toFixed(0)} s of speech`, `${took.toFixed(1)} s`], ["Starting the voice", `${r.load.toFixed(1)} s`]];
-  if (r.download) rows.push(["Download, first time only", `${r.download.toFixed(0)} s`]);
-  const dl = add("dl", "");
-  for (const [k, v] of rows) dl.append(Object.assign(document.createElement("dt"), { textContent: k }), Object.assign(document.createElement("dd"), { textContent: v }));
-  const url = URL.createObjectURL(wav(r.pieces));
-  Object.assign(add("audio", ""), { controls: true, src: url });
-  Object.assign(add("a", "Save audio", "button"), { href: url, download: `tamil-${voice}-${r.engine === "webgpu" ? "graphics" : "processor"}.wav` });
-  report.push(`${r.name}: ${rows.map(x => x.join(" ")).join(", ")}, pauses ${silent.toFixed(1)} s`);
-  $("#results").append(box);
-}
-
-const chosen = () => $("input[name=voice]:checked").value;
-const hint = () => $("#hint").textContent = `The first time downloads about ${chosen() === "kokoro" ? 200 : 50} MB, so use Wi-Fi. Keep this screen on until it finishes.`;
-document.querySelectorAll("input[name=voice]").forEach(e => e.onchange = hint);
-hint();
-
-$("#start").onclick = async () => {
-  $("#start").disabled = true;
-  $("#copy").hidden = true;
-  $("#results").replaceChildren();
-  const voice = chosen();
-  report.length = 0;
-  report.push(voice === "kokoro" ? "Kokoro male" : "Siddhant (Paradee)");
-  const lock = await navigator.wakeLock?.request("screen").catch(() => null);
-  for (const [engine, name] of ENGINES[voice]) result(voice, await run(voice, engine, name));
-  lock?.release();
-  report.push(`${threads} threads, ${cores} cores, ${navigator.userAgent}`);
-  $("#now").hidden = true;
-  $("#copy").hidden = false;
-  $("#start").disabled = false;
-  $("#start").textContent = "Test again";
-};
-$("#copy").onclick = async () => {
-  await navigator.clipboard.writeText(report.join("\n"));
-  $("#copy").textContent = "Copied";
-  setTimeout(() => $("#copy").textContent = "Copy results", 2000);
-};
-</script>
-</html>
+  const load = async () => {
+    const key = localStorage.getItem(KEY);
+    if (!key) return ask();
+    box.textContent = "Loading...";
+    let r;
+    try {
+      r = await fetch(`https://api.github.com/repos/${REPO}/contents/app/index.html`, { cache: "no-store",
+        headers: { Authorization: `Bearer ${key}`, Accept: "application/vnd.github.raw+json", "X-GitHub-Api-Version": "2022-11-28" } });
+    } catch {
+      box.innerHTML = `<p class="e">Could not reach GitHub. Check your internet connection.</p><button>Try again</button>`;
+      box.querySelector("button").onclick = load;
+      return;
+    }
+    if (r.ok) { const html = await r.text(); document.open(); document.write(html); document.close(); return; }
+    ask(r.status === 401 ? "GitHub refused this key. It may have expired. Paste a new one."
+      : r.status === 403 || r.status === 404 ? "This key cannot open the reader. It needs access to the tamil-reader project, with Contents set to Read-only."
+      : `GitHub returned an error (${r.status}). Please try again.`);
+  };
+  load();
+})();
+</script></body></html>
