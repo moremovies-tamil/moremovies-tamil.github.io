@@ -9,6 +9,7 @@
   :root { color-scheme: light dark; --line: light-dark(#d5d9dd, #3b4147); --soft: light-dark(#59636e, #a3adb8); --accent: light-dark(#0b6b57, #5cc7ae); --on: light-dark(#fff, #08241e); --panel: light-dark(#f4f6f7, #1d2125); }
   * { box-sizing: border-box; }
   body { margin: 0 auto; max-width: 40rem; padding: 1.25rem 1rem 3rem; font: 1rem/1.5 system-ui, sans-serif; background: light-dark(#fff, #14171a); color: light-dark(#1b1f23, #e8ebee); }
+  p { overflow-wrap: anywhere; }
   h1 { font-size: 1.35rem; margin: 0 0 .25rem; }
   h2 { font-size: 1.05rem; margin: 0 0 .25rem; }
   p { margin: 0 0 1rem; }
@@ -17,6 +18,10 @@
   button, .button { display: block; width: 100%; min-height: 3rem; padding: .7rem 1rem; font: inherit; font-weight: 600; text-align: center; text-decoration: none; border: 1px solid var(--accent); border-radius: .5rem; background: var(--accent); color: var(--on); cursor: pointer; }
   button:disabled { opacity: .55; cursor: default; }
   .second { background: none; color: var(--accent); }
+  fieldset { border: 0; margin: 0 0 1rem; padding: 0; }
+  legend { font-weight: 600; padding: 0; }
+  label { display: flex; align-items: center; gap: .6rem; min-height: 2.75rem; }
+  input { width: 1.2rem; height: 1.2rem; accent-color: var(--accent); }
   progress { width: 100%; height: .6rem; accent-color: var(--accent); }
   section { border-top: 1px solid var(--line); padding: 1rem 0; }
   dl { display: grid; grid-template-columns: 1fr auto; gap: .25rem 1rem; margin: .5rem 0 1rem; }
@@ -26,17 +31,23 @@
   footer a { color: inherit; }
 </style>
 <h1>Tamil voice speed test</h1>
-<p class="soft">Kokoro male voice, made on this device. Nothing you do here is sent anywhere.</p>
+<p class="soft">The speech is made on this device. Nothing you do here is sent anywhere.</p>
 <p id="text" lang="ta"></p>
+<fieldset>
+  <legend>Voice</legend>
+  <label><input type="radio" name="voice" value="siddhant" checked> Siddhant (Paradee), lighter</label>
+  <label><input type="radio" name="voice" value="kokoro"> Kokoro male, heavier</label>
+</fieldset>
 <button id="start">Start test</button>
-<p class="soft" id="hint" style="margin-top:.5rem">The first time downloads about 200 MB, so use Wi-Fi. Keep this screen on until it finishes.</p>
+<p class="soft" id="hint" style="margin-top:.5rem"></p>
 <div id="now" role="status" hidden><span></span><progress></progress></div>
 <main id="results"></main>
 <button id="copy" class="second" hidden>Copy results</button>
-<footer class="soft" style="margin-top:2rem">Voice: <a href="https://huggingface.co/ragunath-ravi/Kokoro-82M-Tamil">Kokoro-82M-Tamil</a> by ragunath-ravi (Apache 2.0), converted to run in a browser. Trained on <a href="https://huggingface.co/datasets/ai4bharat/Rasa">Rasa</a> by AI4Bharat (CC BY 4.0). Runs with <a href="https://onnxruntime.ai">ONNX Runtime</a> (MIT).</footer>
+<footer class="soft" style="margin-top:2rem">Voices: <a href="https://huggingface.co/sivasub987/paradee-tamil-tts">Paradee Tamil</a> by Sivasubramanian Ramanathan (Apache 2.0), with Siddhant based on Maya 2 by Maya Research, and <a href="https://huggingface.co/ragunath-ravi/Kokoro-82M-Tamil">Kokoro-82M-Tamil</a> by ragunath-ravi (Apache 2.0), converted to run in a browser. Trained on <a href="https://huggingface.co/datasets/ai4bharat/Rasa">Rasa</a> by AI4Bharat (CC BY 4.0). Runs with <a href="https://onnxruntime.ai">ONNX Runtime</a> (MIT).</footer>
 <script type="module">
 const $ = s => document.querySelector(s), RATE = 24000, GAP = 0.25;
-const ENGINES = [["webgpu", "Graphics chip"], ["wasm", "Processor"]];
+// Siddhant cannot start on the graphics chip in this version of ONNX Runtime, and is light enough not to need it.
+const ENGINES = { siddhant: [["wasm", "Processor"]], kokoro: [["webgpu", "Graphics chip"], ["wasm", "Processor"]] };
 const report = [];
 
 // Several processor cores need the two headers that sw.js adds, and those apply after one reload.
@@ -50,7 +61,7 @@ if (!crossOriginIsolated && "serviceWorker" in navigator && isSecureContext) {
 const cores = navigator.hardwareConcurrency || 4;
 const threads = crossOriginIsolated ? Math.min(4, cores) : 1;
 
-const text = await (await fetch("model/text.json")).json();
+const text = await (await fetch("model/text2.json")).json();
 $("#text").textContent = text.map(t => t.text).join(" ");
 
 function wav(pieces) {
@@ -81,8 +92,8 @@ const show = (label, part) => {
   part === undefined ? $("#now progress").removeAttribute("value") : $("#now progress").value = part;
 };
 
-const run = (engine, name) => new Promise(resolve => {
-  const w = new Worker("worker.js", { type: "module" }), pieces = [];
+const run = (voice, engine, name) => new Promise(resolve => {
+  const w = new Worker("worker.js?v=2", { type: "module" }), pieces = [];
   const end = r => { w.terminate(); resolve({ engine, name, pieces, ...r }); };
   show(`${name}: getting ready`);
   w.onerror = e => end({ error: e.message || "it could not start" });
@@ -93,10 +104,10 @@ const run = (engine, name) => new Promise(resolve => {
     if (data.kind === "error") end({ error: data.text });
     if (data.kind === "done") end(data);
   };
-  w.postMessage({ engine, threads });
+  w.postMessage({ voice, engine, threads });
 });
 
-function result(r) {
+function result(voice, r) {
   const box = document.createElement("section"), add = (tag, content, cls) => { const e = document.createElement(tag); e.textContent = content; if (cls) e.className = cls; box.append(e); return e; };
   add("h2", r.name);
   if (r.error) {
@@ -107,7 +118,7 @@ function result(r) {
   }
   const speech = r.pieces.reduce((s, p) => s + p.audio.length / RATE, 0), took = r.pieces.reduce((s, p) => s + p.took, 0);
   const speed = speech / took, silent = pauses(r.pieces);
-  add("p", speed >= 1.3 && silent < 0.05 ? "Fast enough to read aloud live."
+  add("p", speed >= 1.3 && silent < 0.05 ? `Fast enough to read aloud live, up to about ${Math.min(4, Math.floor(speed * 0.8 * 10) / 10).toFixed(1)}× reading speed.`
     : speed >= 1 ? "Only just keeps up, so live reading may pause." : "Slower than it plays, so live reading would pause. Saving still works.");
   const rows = [["Speed compared with playing", `${speed.toFixed(1)}×`], ["Wait for the first sentence", `${r.pieces[0].took.toFixed(1)} s`],
     [`Time to make ${speech.toFixed(0)} s of speech`, `${took.toFixed(1)} s`], ["Starting the voice", `${r.load.toFixed(1)} s`]];
@@ -116,18 +127,25 @@ function result(r) {
   for (const [k, v] of rows) dl.append(Object.assign(document.createElement("dt"), { textContent: k }), Object.assign(document.createElement("dd"), { textContent: v }));
   const url = URL.createObjectURL(wav(r.pieces));
   Object.assign(add("audio", ""), { controls: true, src: url });
-  Object.assign(add("a", "Save audio", "button"), { href: url, download: `tamil-kokoro-male-${r.engine === "webgpu" ? "graphics" : "processor"}.wav` });
+  Object.assign(add("a", "Save audio", "button"), { href: url, download: `tamil-${voice}-${r.engine === "webgpu" ? "graphics" : "processor"}.wav` });
   report.push(`${r.name}: ${rows.map(x => x.join(" ")).join(", ")}, pauses ${silent.toFixed(1)} s`);
   $("#results").append(box);
 }
+
+const chosen = () => $("input[name=voice]:checked").value;
+const hint = () => $("#hint").textContent = `The first time downloads about ${chosen() === "kokoro" ? 200 : 50} MB, so use Wi-Fi. Keep this screen on until it finishes.`;
+document.querySelectorAll("input[name=voice]").forEach(e => e.onchange = hint);
+hint();
 
 $("#start").onclick = async () => {
   $("#start").disabled = true;
   $("#copy").hidden = true;
   $("#results").replaceChildren();
+  const voice = chosen();
   report.length = 0;
+  report.push(voice === "kokoro" ? "Kokoro male" : "Siddhant (Paradee)");
   const lock = await navigator.wakeLock?.request("screen").catch(() => null);
-  for (const [engine, name] of ENGINES) result(await run(engine, name));
+  for (const [engine, name] of ENGINES[voice]) result(voice, await run(voice, engine, name));
   lock?.release();
   report.push(`${threads} threads, ${cores} cores, ${navigator.userAgent}`);
   $("#now").hidden = true;
