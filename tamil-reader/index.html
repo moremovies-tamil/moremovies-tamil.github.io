@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Tamil voice speed test</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { color-scheme: light dark; --line: light-dark(#d5d9dd, #3b4147); --soft: light-dark(#59636e, #a3adb8); --accent: light-dark(#0b6b57, #5cc7ae); --on: light-dark(#fff, #08241e); --panel: light-dark(#f4f6f7, #1d2125); }
+  * { box-sizing: border-box; }
+  body { margin: 0 auto; max-width: 40rem; padding: 1.25rem 1rem 3rem; font: 1rem/1.5 system-ui, sans-serif; background: light-dark(#fff, #14171a); color: light-dark(#1b1f23, #e8ebee); }
+  h1 { font-size: 1.35rem; margin: 0 0 .25rem; }
+  h2 { font-size: 1.05rem; margin: 0 0 .25rem; }
+  p { margin: 0 0 1rem; }
+  .soft { color: var(--soft); }
+  #text { font-size: 1.15rem; line-height: 1.8; padding: 1rem; background: var(--panel); border-radius: .5rem; }
+  button, .button { display: block; width: 100%; min-height: 3rem; padding: .7rem 1rem; font: inherit; font-weight: 600; text-align: center; text-decoration: none; border: 1px solid var(--accent); border-radius: .5rem; background: var(--accent); color: var(--on); cursor: pointer; }
+  button:disabled { opacity: .55; cursor: default; }
+  .second { background: none; color: var(--accent); }
+  progress { width: 100%; height: .6rem; accent-color: var(--accent); }
+  section { border-top: 1px solid var(--line); padding: 1rem 0; }
+  dl { display: grid; grid-template-columns: 1fr auto; gap: .25rem 1rem; margin: .5rem 0 1rem; }
+  dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+  audio { width: 100%; margin-bottom: .75rem; }
+  footer { font-size: .85rem; }
+  footer a { color: inherit; }
+</style>
+<h1>Tamil voice speed test</h1>
+<p class="soft">Kokoro male voice, made on this device. Nothing you do here is sent anywhere.</p>
+<p id="text" lang="ta"></p>
+<button id="start">Start test</button>
+<p class="soft" id="hint" style="margin-top:.5rem">The first time downloads about 200 MB, so use Wi-Fi. Keep this screen on until it finishes.</p>
+<div id="now" role="status" hidden><span></span><progress></progress></div>
+<main id="results"></main>
+<button id="copy" class="second" hidden>Copy results</button>
+<footer class="soft" style="margin-top:2rem">Voice: <a href="https://huggingface.co/ragunath-ravi/Kokoro-82M-Tamil">Kokoro-82M-Tamil</a> by ragunath-ravi (Apache 2.0), converted to run in a browser. Trained on <a href="https://huggingface.co/datasets/ai4bharat/Rasa">Rasa</a> by AI4Bharat (CC BY 4.0). Runs with <a href="https://onnxruntime.ai">ONNX Runtime</a> (MIT).</footer>
+<script type="module">
+const $ = s => document.querySelector(s), RATE = 24000, GAP = 0.25;
+const ENGINES = [["webgpu", "Graphics chip"], ["wasm", "Processor"]];
+const report = [];
+
+// Several processor cores need the two headers that sw.js adds, and those apply after one reload.
+if (!crossOriginIsolated && "serviceWorker" in navigator && isSecureContext) {
+  try {
+    await navigator.serviceWorker.register("sw.js");
+    await navigator.serviceWorker.ready;
+    if (!sessionStorage.reloaded) { sessionStorage.reloaded = 1; location.reload(); }
+  } catch {}
+}
+const cores = navigator.hardwareConcurrency || 4;
+const threads = crossOriginIsolated ? Math.min(4, cores) : 1;
+
+const text = await (await fetch("model/text.json")).json();
+$("#text").textContent = text.map(t => t.text).join(" ");
+
+function wav(pieces) {
+  const gap = RATE * GAP, n = pieces.reduce((s, p) => s + p.audio.length + gap, 0);
+  const v = new DataView(new ArrayBuffer(44 + n * 2)), str = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt()));
+  str(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); str(8, "WAVEfmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, RATE, true); v.setUint32(28, RATE * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, "data"); v.setUint32(40, n * 2, true);
+  let o = 44;
+  for (const p of pieces) { for (const x of p.audio) { v.setInt16(o, Math.max(-1, Math.min(1, x)) * 32767, true); o += 2; } o += gap * 2; }
+  return new Blob([v], { type: "audio/wav" });
+}
+
+/** Seconds of silence if each sentence were played as soon as it is ready. */
+function pauses(pieces) {
+  let ready = 0, playing = null, silent = 0;
+  for (const p of pieces) {
+    ready += p.took;
+    if (playing === null) playing = ready;
+    else if (ready > playing) { silent += ready - playing; playing = ready; }
+    playing += p.audio.length / RATE + GAP;
+  }
+  return silent;
+}
+
+const show = (label, part) => {
+  $("#now").hidden = false;
+  $("#now span").textContent = label;
+  part === undefined ? $("#now progress").removeAttribute("value") : $("#now progress").value = part;
+};
+
+const run = (engine, name) => new Promise(resolve => {
+  const w = new Worker("worker.js", { type: "module" }), pieces = [];
+  const end = r => { w.terminate(); resolve({ engine, name, pieces, ...r }); };
+  show(`${name}: getting ready`);
+  w.onerror = e => end({ error: e.message || "it could not start" });
+  w.onmessage = ({ data }) => {
+    if (data.kind === "download") show(`Downloading the voice: ${Math.round(data.part * 100)}%`, data.part);
+    if (data.kind === "status") show(`${name}: ${data.text}`);
+    if (data.kind === "piece") pieces.push(data);
+    if (data.kind === "error") end({ error: data.text });
+    if (data.kind === "done") end(data);
+  };
+  w.postMessage({ engine, threads });
+});
+
+function result(r) {
+  const box = document.createElement("section"), add = (tag, content, cls) => { const e = document.createElement(tag); e.textContent = content; if (cls) e.className = cls; box.append(e); return e; };
+  add("h2", r.name);
+  if (r.error) {
+    add("p", `This did not work here: ${r.error}`);
+    report.push(`${r.name}: failed, ${r.error}`);
+    $("#results").append(box);
+    return;
+  }
+  const speech = r.pieces.reduce((s, p) => s + p.audio.length / RATE, 0), took = r.pieces.reduce((s, p) => s + p.took, 0);
+  const speed = speech / took, silent = pauses(r.pieces);
+  add("p", speed >= 1.3 && silent < 0.05 ? "Fast enough to read aloud live."
+    : speed >= 1 ? "Only just keeps up, so live reading may pause." : "Slower than it plays, so live reading would pause. Saving still works.");
+  const rows = [["Speed compared with playing", `${speed.toFixed(1)}×`], ["Wait for the first sentence", `${r.pieces[0].took.toFixed(1)} s`],
+    [`Time to make ${speech.toFixed(0)} s of speech`, `${took.toFixed(1)} s`], ["Starting the voice", `${r.load.toFixed(1)} s`]];
+  if (r.download) rows.push(["Download, first time only", `${r.download.toFixed(0)} s`]);
+  const dl = add("dl", "");
+  for (const [k, v] of rows) dl.append(Object.assign(document.createElement("dt"), { textContent: k }), Object.assign(document.createElement("dd"), { textContent: v }));
+  const url = URL.createObjectURL(wav(r.pieces));
+  Object.assign(add("audio", ""), { controls: true, src: url });
+  Object.assign(add("a", "Save audio", "button"), { href: url, download: `tamil-kokoro-male-${r.engine === "webgpu" ? "graphics" : "processor"}.wav` });
+  report.push(`${r.name}: ${rows.map(x => x.join(" ")).join(", ")}, pauses ${silent.toFixed(1)} s`);
+  $("#results").append(box);
+}
+
+$("#start").onclick = async () => {
+  $("#start").disabled = true;
+  $("#copy").hidden = true;
+  $("#results").replaceChildren();
+  report.length = 0;
+  const lock = await navigator.wakeLock?.request("screen").catch(() => null);
+  for (const [engine, name] of ENGINES) result(await run(engine, name));
+  lock?.release();
+  report.push(`${threads} threads, ${cores} cores, ${navigator.userAgent}`);
+  $("#now").hidden = true;
+  $("#copy").hidden = false;
+  $("#start").disabled = false;
+  $("#start").textContent = "Test again";
+};
+$("#copy").onclick = async () => {
+  await navigator.clipboard.writeText(report.join("\n"));
+  $("#copy").textContent = "Copied";
+  setTimeout(() => $("#copy").textContent = "Copy results", 2000);
+};
+</script>
+</html>
